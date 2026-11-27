@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeldKoers — Bankkoppeling afronden</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 1.5rem;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 1rem;
+      max-width: 480px;
+      width: 100%;
+      padding: 2rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 0.75rem; font-size: 1.35rem; color: #38bdf8; }
+    p { color: #cbd5e1; line-height: 1.55; margin: 0.5rem 0; }
+    .status {
+      margin: 1.25rem 0;
+      padding: 0.9rem 1rem;
+      border-radius: 0.65rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      font-size: 0.92rem;
+    }
+    .ok { border-color: #10b981; color: #6ee7b7; }
+    .err { border-color: #ef4444; color: #fca5a5; }
+    button, a.btn {
+      display: inline-block;
+      margin-top: 0.75rem;
+      margin-right: 0.5rem;
+      padding: 0.65rem 1.1rem;
+      border-radius: 0.6rem;
+      border: none;
+      background: #0ea5e9;
+      color: #082f49;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    button.secondary { background: #334155; color: #f8fafc; }
+    code {
+      display: block;
+      margin-top: 0.75rem;
+      padding: 0.65rem;
+      background: #020617;
+      border-radius: 0.5rem;
+      word-break: break-all;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>GeldKoers — Bankkoppeling</h1>
+    <div id="status" class="status">Autorisatiecode wordt doorgegeven aan GeldKoers…</div>
+    <div id="fallback" style="display:none;">
+      <p>Stond het GeldKoers-tabblad niet meer open? Kopieer de onderstaande link en plak deze in <strong>GeldKoers → Instellingen → Enable Banking</strong>:</p>
+      <code id="fullUrl"></code>
+      <button id="copyBtn" type="button">Kopieer link</button>
+      <a class="btn secondary" href="/geldkoers">Terug naar GeldKoers</a>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const code = params.get('code');
+      const state = params.get('state');
+      const error = params.get('error');
+      const statusEl = document.getElementById('status');
+      const fallbackEl = document.getElementById('fallback');
+      const fullUrlEl = document.getElementById('fullUrl');
+
+      if (error) {
+        statusEl.className = 'status err';
+        statusEl.textContent = 'Koppeling geannuleerd of geweigerd door de bank: ' + error;
+        return;
+      }
+
+      if (!code || !state) {
+        statusEl.className = 'status err';
+        statusEl.textContent = 'Geen geldige autorisatiecode gevonden in deze URL.';
+        return;
+      }
+
+      const payload = { type: 'geldkoers_eb_callback', code, state, ts: Date.now() };
+      try {
+        localStorage.setItem('geldkoers_eb_callback', JSON.stringify(payload));
+      } catch (_) {}
+
+      let acked = false;
+      try {
+        const ch = new BroadcastChannel('geldkoers_oauth');
+        ch.onmessage = function (ev) {
+          if (ev.data && ev.data.type === 'geldkoers_eb_ack' && ev.data.state === state) {
+            acked = true;
+            statusEl.className = 'status ok';
+            statusEl.textContent = 'Gelukt! De alleen-lezen koppeling wordt automatisch afgerond in je GeldKoers-tabblad. Je kunt dit tabblad sluiten.';
+          }
+        };
+        ch.postMessage(payload);
+      } catch (_) {}
+
+      setTimeout(function () {
+        if (!acked) {
+          statusEl.className = 'status ok';
+          statusEl.textContent = 'Autorisatie ontvangen! Keer terug naar het GeldKoers-tabblad (of plak de onderstaande link handmatig).';
+          fullUrlEl.textContent = window.location.href;
+          fallbackEl.style.display = 'block';
+        }
+      }, 1200);
+
+      document.getElementById('copyBtn').addEventListener('click', function () {
+        navigator.clipboard.writeText(window.location.href);
+        this.textContent = 'Gekopieerd!';
+      });
+    })();
+  </script>
+</body>
+</html>
