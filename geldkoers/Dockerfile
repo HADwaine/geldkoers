@@ -22,6 +22,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends jq ca-certifica
 WORKDIR /app
 ENV NODE_ENV=production
 ENV HA_ADDON=true
+ENV S6_KEEP_ENV=1
 ENV PORT=8099
 ENV DATA_DIR=/data
 

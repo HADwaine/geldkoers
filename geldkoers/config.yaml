@@ -1,5 +1,5 @@
 name: "GeldKoers"
-version: "0.1.0"
+version: "0.1.2"
 slug: "geldkoers"
 description: "Financieel overzicht, doelen, gepland inkomen en maandelijkse sturing met strikt alleen-lezen bankkoppeling (bunq & EU-banken via Enable Banking PSD2), DEGIRO CSV en mijnFlorius hypotheek."
 arch:
@@ -12,6 +12,7 @@ ingress_port: 8099
 panel_icon: "mdi:finance"
 panel_title: "GeldKoers"
 homeassistant_api: true
+hassio_api: true
 options:
   sync_interval_hours: 6
   notify_target: "persistent_notification"
