@@ -271,4 +271,100 @@ export function initializeSchema(db: Database.Database): void {
     });
     tx(DEFAULT_CATEGORIES);
   }
+
+  deduplicateAccountsByIban(db);
+}
+
+/**
+ * Merges duplicate active accounts that share the exact same normalized IBAN
+ * (for example after re-authorizing Enable Banking with new account UIDs).
+ */
+export function deduplicateAccountsByIban(db: Database.Database): { merged: number } {
+  const rows = db
+    .prepare(
+      `SELECT id, connection_id, iban, name, balance_cents, default_category_id
+       FROM accounts
+       WHERE archived = 0 AND iban IS NOT NULL AND TRIM(iban) != ''`
+    )
+    .all() as Array<{
+    id: number;
+    connection_id: number | null;
+    iban: string;
+    name: string;
+    balance_cents: number;
+    default_category_id: number | null;
+  }>;
+
+  const groups = new Map<string, typeof rows>();
+  for (const r of rows) {
+    const norm = r.iban.replace(/\s+/g, '').toUpperCase();
+    const list = groups.get(norm) ?? [];
+    list.push(r);
+    groups.set(norm, list);
+  }
+
+  let merged = 0;
+  const runMerge = db.transaction(() => {
+    for (const [, list] of groups) {
+      if (list.length <= 1) continue;
+      // Keep the row attached to the newest active connection_id (so sync continues working)
+      list.sort((a, b) => (b.connection_id ?? 0) - (a.connection_id ?? 0) || b.id - a.id);
+      const keeper = list[0];
+      const duplicates = list.slice(1);
+
+      let bestCategoryId = keeper.default_category_id;
+      let bestBalance = keeper.balance_cents;
+      for (const dup of duplicates) {
+        if (bestCategoryId == null && dup.default_category_id != null) {
+          bestCategoryId = dup.default_category_id;
+        }
+        if (bestBalance === 0 && dup.balance_cents !== 0) {
+          bestBalance = dup.balance_cents;
+        }
+
+        db.prepare(`UPDATE goals SET linked_account_id = ? WHERE linked_account_id = ?`).run(
+          keeper.id,
+          dup.id
+        );
+        db.prepare(`UPDATE planned_items SET account_id = ? WHERE account_id = ?`).run(
+          keeper.id,
+          dup.id
+        );
+        db.prepare(`UPDATE mortgage_parts SET account_id = ? WHERE account_id = ?`).run(
+          keeper.id,
+          dup.id
+        );
+        db.prepare(`UPDATE portfolio_holdings SET account_id = ? WHERE account_id = ?`).run(
+          keeper.id,
+          dup.id
+        );
+        db.prepare(`UPDATE OR IGNORE transactions SET account_id = ? WHERE account_id = ?`).run(
+          keeper.id,
+          dup.id
+        );
+        db.prepare(`DELETE FROM transactions WHERE account_id = ?`).run(dup.id);
+        db.prepare(`DELETE FROM accounts WHERE id = ?`).run(dup.id);
+        merged += 1;
+      }
+
+      if (bestCategoryId !== keeper.default_category_id || bestBalance !== keeper.balance_cents) {
+        db.prepare(`UPDATE accounts SET default_category_id = ?, balance_cents = ? WHERE id = ?`).run(
+          bestCategoryId,
+          bestBalance,
+          keeper.id
+        );
+      }
+    }
+
+    if (merged > 0) {
+      // Remove orphaned bank connections that no longer own any accounts
+      db.prepare(
+        `DELETE FROM bank_connections
+         WHERE id NOT IN (SELECT DISTINCT connection_id FROM accounts WHERE connection_id IS NOT NULL)`
+      ).run();
+    }
+  });
+
+  runMerge();
+  return { merged };
 }

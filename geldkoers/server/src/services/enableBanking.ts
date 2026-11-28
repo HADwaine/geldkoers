@@ -339,6 +339,21 @@ export class EnableBankingClient {
          updated_at = datetime('now')`
     );
 
+    const findByIban = this.db.prepare(
+      `SELECT id FROM accounts
+       WHERE archived = 0 AND UPPER(REPLACE(COALESCE(iban, ''), ' ', '')) = ?
+       ORDER BY id ASC LIMIT 1`
+    );
+    const updateExistingByIban = this.db.prepare(
+      `UPDATE accounts
+       SET connection_id = @connection_id,
+           external_uid = @external_uid,
+           institution_name = @institution_name,
+           source = 'enable_banking',
+           updated_at = datetime('now')
+       WHERE id = @id`
+    );
+
     let imported = 0;
     for (const acc of accountsList) {
       if (!acc.uid) continue;
@@ -347,16 +362,27 @@ export class EnableBankingClient {
       const displayName =
         acc.name || acc.details || (iban ? `${aspspName} ${iban.slice(-4)}` : `${aspspName} Rekening`);
 
-      upsertAcc.run({
-        connection_id: connectionId,
-        external_uid: acc.uid,
-        institution_name: aspspName,
-        iban,
-        name: displayName,
-        account_type: isSavings ? 'savings' : 'checking',
-        currency: acc.currency || 'EUR',
-        include_in_safe_to_spend: isSavings ? 0 : 1,
-      });
+      const existing = iban ? (findByIban.get(iban) as { id: number } | undefined) : undefined;
+      if (existing) {
+        // Re-link existing IBAN to the fresh Enable Banking session while preserving custom name & settings
+        updateExistingByIban.run({
+          id: existing.id,
+          connection_id: connectionId,
+          external_uid: acc.uid,
+          institution_name: aspspName,
+        });
+      } else {
+        upsertAcc.run({
+          connection_id: connectionId,
+          external_uid: acc.uid,
+          institution_name: aspspName,
+          iban,
+          name: displayName,
+          account_type: isSavings ? 'savings' : 'checking',
+          currency: acc.currency || 'EUR',
+          include_in_safe_to_spend: isSavings ? 0 : 1,
+        });
+      }
       imported += 1;
     }
 
