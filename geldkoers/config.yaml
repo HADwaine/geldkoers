@@ -1,5 +1,5 @@
 name: "GeldKoers"
-version: "0.1.2"
+version: "0.1.3"
 slug: "geldkoers"
 description: "Financieel overzicht, doelen, gepland inkomen en maandelijkse sturing met strikt alleen-lezen bankkoppeling (bunq & EU-banken via Enable Banking PSD2), DEGIRO CSV en mijnFlorius hypotheek."
 arch:

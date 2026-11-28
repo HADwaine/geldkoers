@@ -98,6 +98,18 @@ export function GoalsPage({ dashboard, privacyMode, onDataChanged }: GoalsPagePr
     onDataChanged();
   };
 
+  const handleLinkAccount = async (goalId: number, accountIdStr: string) => {
+    await apiFetch(`/goals/${goalId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(
+        accountIdStr
+          ? { linked_account_id: Number(accountIdStr), tracking_mode: 'linked_account' }
+          : { linked_account_id: null, tracking_mode: 'virtual_allocation' }
+      ),
+    });
+    onDataChanged();
+  };
+
   const handleDelete = async (goalId: number) => {
     await apiFetch(`/goals/${goalId}`, { method: 'DELETE' });
     onDataChanged();
@@ -316,6 +328,23 @@ export function GoalsPage({ dashboard, privacyMode, onDataChanged }: GoalsPagePr
                       + {formatEur(gp.assigned_bonuses_12m_net_cents, privacyMode)} netto aan gekoppelde bonussen/RSU (komende 12 mnd)
                     </div>
                   )}
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] text-slate-500">Bron saldo:</span>
+                    <select
+                      className="input !py-1 text-xs"
+                      value={gp.goal.tracking_mode === 'linked_account' && gp.goal.linked_account_id ? String(gp.goal.linked_account_id) : ''}
+                      onChange={(e) => void handleLinkAccount(gp.goal.id, e.target.value)}
+                    >
+                      <option value="">Virtuele stand (handmatig)</option>
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                          {a.iban ? ` (…${a.iban.slice(-4)})` : ''} — {formatEur(a.balance_cents, privacyMode)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500 dark:border-slate-800">

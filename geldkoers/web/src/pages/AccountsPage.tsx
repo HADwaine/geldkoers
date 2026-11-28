@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Home, Plus, Trash2, TrendingUp, Upload, Wallet } from 'lucide-react';
+import { Building2, Home, Pencil, Plus, Trash2, TrendingUp, Upload, Wallet } from 'lucide-react';
 import { formatEur, parseAmountToCents } from '../../../shared/format';
 import type {
   Account,
@@ -47,6 +47,8 @@ export function AccountsPage({ privacyMode, onDataChanged, onNavigate }: Account
   const [showAddMortgagePart, setShowAddMortgagePart] = useState<number | null>(null);
   const [editingBalanceId, setEditingBalanceId] = useState<number | null>(null);
   const [balanceInput, setBalanceInput] = useState('');
+  const [editingNameId, setEditingNameId] = useState<number | null>(null);
+  const [nameInput, setNameInput] = useState('');
   const [reconcilePartId, setReconcilePartId] = useState<number | null>(null);
   const [reconcileInput, setReconcileInput] = useState('');
   const [reconcileMode, setReconcileMode] = useState<'actual' | 'extra'>('actual');
@@ -111,6 +113,18 @@ export function AccountsPage({ privacyMode, onDataChanged, onNavigate }: Account
       body: JSON.stringify({ balance_cents: parseAmountToCents(balanceInput) }),
     });
     setEditingBalanceId(null);
+    await load();
+    onDataChanged();
+  };
+
+  const handleSaveName = async (id: number) => {
+    const trimmed = nameInput.trim();
+    if (!trimmed) return;
+    await apiFetch(`/accounts/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name: trimmed }),
+    });
+    setEditingNameId(null);
     await load();
     onDataChanged();
   };
@@ -300,7 +314,47 @@ export function AccountsPage({ privacyMode, onDataChanged, onNavigate }: Account
               <div key={acc.id} className="flex flex-wrap items-center justify-between gap-4 py-3.5">
                 <div className="min-w-[200px]">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold">{acc.name}</span>
+                    {editingNameId === acc.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          className="input !w-48 !py-1 text-xs"
+                          value={nameInput}
+                          onChange={(e) => setNameInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleSaveName(acc.id);
+                            if (e.key === 'Escape') setEditingNameId(null);
+                          }}
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveName(acc.id)}
+                          className="btn-primary !px-2.5 !py-1 text-xs"
+                        >
+                          OK
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingNameId(null)}
+                          className="btn-secondary !px-2 !py-1 text-xs"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNameId(acc.id);
+                          setNameInput(acc.name);
+                        }}
+                        className="group inline-flex items-center gap-1.5 font-semibold hover:text-sky-500"
+                        title="Klik om rekening te hernoemen naar je potjesnaam"
+                      >
+                        <span>{acc.name}</span>
+                        <Pencil className="h-3 w-3 text-slate-400 group-hover:text-sky-500" />
+                      </button>
+                    )}
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       {acc.institution_name}
                     </span>
